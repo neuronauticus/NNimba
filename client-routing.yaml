@@ -1,0 +1,183 @@
+# Раздельное туннелирование: правила для КЛИЕНТА, не для сервера.
+#
+# КУДА ЭТО ФАЙЛ ИДЁТ
+#   Панель 3X-UI -> Настройки подписки -> "Глобальные правила маршрутизации":
+#   вставить прямую ссылку на этот файл (HTTPS).
+#   Панель скачает его, проверит и вклеит правила в Clash/Mihomo-подписку.
+#   Karing импортирует подписку по пути /mihomo/<subId> - правила применятся
+#   на телефоне, там и принимается решение direct/proxy.
+#
+# ПОЧЕМУ ПРАВИЛА ИМЕННО В КЛИЕНТЕ
+#   На сервере outbound "direct" означает "выйти в интернет с этого VPS".
+#   Сервер не может отправить трафик обратно через туннель клиента.
+#   Поэтому правило "российские сайты -> direct" на сервере бессмысленно:
+#   всё и так выходит с адреса VPS. Решение принимает клиент.
+#
+# ВАЖНО ПРИ ПРОВЕРКЕ YAML ПАНЕЛЬЮ
+#   Панель проверяет файл отдельно, когда узлов ещё нет. Поэтому в файле
+#   нельзя упоминать конкретные имена узлов - будет "unknown proxy or group"
+#   и весь файл отбросится. Группы строим на include-all-proxies + filter.
+#
+# ПОРЯДОК ПРАВИЛ ВАЖЕН: в Clash/Mihomo срабатывает первое совпавшее.
+
+proxy-groups:
+  - name: ♻️ Автовыбор
+    type: url-test
+    url: http://cp.cloudflare.com/generate_204
+    interval: 300
+    tolerance: 20
+    lazy: true
+    include-all-proxies: true
+
+rules:
+  # ---------------------------------------------------------------- 1. Локальная сеть
+  # Своя сеть и локальные адреса - всегда напрямую, иначе отвалятся
+  # принтеры, NAS и прочие устройства в твоей же сети.
+  - GEOSITE,private,DIRECT
+  - GEOIP,private,DIRECT,no-resolve
+
+  # ---------------------------------------------------------------- 2. Сервисы определения внешнего IP
+  # КЛЮЧЕВОЕ ПРАВИЛО ВСЕГО ФАЙЛА.
+  # Мессенджер MAX при запуске спрашивает свой внешний IP сразу у шести
+  # сервисов - половина российских, половина зарубежных:
+  #   ip.mail.ru, ipv4-internet.yandex.net, ipv6-internet.yandex.net,
+  #   api.ipify.org, checkip.amazonaws.com, ifconfig.me
+  # Если часть из них пойдёт через туннель, а часть напрямую, приложение
+  # получит РАЗНЫЕ адреса в разных AS. Для него это прямое доказательство
+  # прокси, и по зарубежному ответу оно узнаёт выходной адрес твоего VPS.
+  # Все шесть уводим напрямую -> приложение видит домашний IP со всех
+  # сторон -> расхождения нет, адрес VPS не утекает.
+  - DOMAIN-SUFFIX,ipv4-internet.yandex.net,DIRECT
+  - DOMAIN-SUFFIX,ipv6-internet.yandex.net,DIRECT
+  - DOMAIN-SUFFIX,ip.mail.ru,DIRECT
+  - DOMAIN-SUFFIX,api.ipify.org,DIRECT
+  - DOMAIN-SUFFIX,checkip.amazonaws.com,DIRECT
+  - DOMAIN-SUFFIX,ifconfig.me,DIRECT
+  - DOMAIN-SUFFIX,icanhazip.com,DIRECT
+  - DOMAIN-SUFFIX,api.myip.com,DIRECT
+  - DOMAIN-SUFFIX,ident.me,DIRECT
+  - DOMAIN-SUFFIX,myip.link,DIRECT
+  - DOMAIN-SUFFIX,ipecho.net,DIRECT
+  - DOMAIN-SUFFIX,curlmyip.net,DIRECT
+  - DOMAIN-SUFFIX,wtfismyip.com,DIRECT
+  - DOMAIN-SUFFIX,whatismyipaddress.com,DIRECT
+
+  # ---------------------------------------------------------------- 3. VK / MAX / OK / Mail.ru
+  # Напрямую, включая api.oneme.ru - туда уходит сам отчёт о VPN.
+  - DOMAIN-SUFFIX,vk.com,DIRECT
+  - DOMAIN-SUFFIX,vk.ru,DIRECT
+  - DOMAIN-SUFFIX,vk.me,DIRECT
+  - DOMAIN-SUFFIX,vk.link,DIRECT
+  - DOMAIN-SUFFIX,userapi.com,DIRECT
+  - DOMAIN-SUFFIX,vk-cdn.net,DIRECT
+  - DOMAIN-SUFFIX,vk-cdn.me,DIRECT
+  - DOMAIN-SUFFIX,vkuser.net,DIRECT
+  - DOMAIN-SUFFIX,vkuserphoto.net,DIRECT
+  - DOMAIN-SUFFIX,vkuseraudio.net,DIRECT
+  - DOMAIN-SUFFIX,vkuservideo.net,DIRECT
+  - DOMAIN-SUFFIX,vkvideo.ru,DIRECT
+  - DOMAIN-SUFFIX,vkvideo.com,DIRECT
+  - DOMAIN-SUFFIX,vkmusic.ru,DIRECT
+  - DOMAIN-SUFFIX,vk-analytics.ru,DIRECT
+  - DOMAIN-SUFFIX,max.ru,DIRECT
+  - DOMAIN-SUFFIX,oneme.ru,DIRECT
+  - DOMAIN-SUFFIX,mycdn.me,DIRECT
+  - DOMAIN-SUFFIX,ok.ru,DIRECT
+  - DOMAIN-SUFFIX,odnoklassniki.ru,DIRECT
+  - DOMAIN-SUFFIX,okmedia.ru,DIRECT
+  - DOMAIN-SUFFIX,okcdn.ru,DIRECT
+  - DOMAIN-SUFFIX,mail.ru,DIRECT
+  - DOMAIN-SUFFIX,imgsmail.ru,DIRECT
+  - DOMAIN-SUFFIX,icq.com,DIRECT
+  - DOMAIN-SUFFIX,icq.net,DIRECT
+  - DOMAIN-SUFFIX,yadro.ru,DIRECT
+  - DOMAIN-SUFFIX,gosuslugi.ru,DIRECT
+
+  # ---------------------------------------------------------------- 4. Российские зоны
+  # Зоны .ru / .su / .рф целиком плюс крупные российские сервисы
+  # на других доменах. Банки и маркетплейсы часто не открываются
+  # с зарубежного адреса вообще.
+  - DOMAIN-SUFFIX,ru,DIRECT
+  - DOMAIN-SUFFIX,su,DIRECT
+  - DOMAIN-SUFFIX,рф,DIRECT
+  - DOMAIN-SUFFIX,yandex.net,DIRECT
+  - DOMAIN-SUFFIX,yandex.com,DIRECT
+  - DOMAIN-SUFFIX,yastatic.net,DIRECT
+  - DOMAIN-SUFFIX,sberbank.com,DIRECT
+  - DOMAIN-SUFFIX,ozon.ru,DIRECT
+  - DOMAIN-SUFFIX,ozon.com,DIRECT
+  - DOMAIN-SUFFIX,wildberries.ru,DIRECT
+  - DOMAIN-SUFFIX,vkuslavilla.com,DIRECT
+  - DOMAIN-SUFFIX,market.yandex.ru,DIRECT
+  - DOMAIN-SUFFIX,avito.ru,DIRECT
+
+  # ---------------------------------------------------------------- 5. Заблокированные сервисы
+  # Явно через туннель, и это правило стоит ДО правила по GEOIP ниже.
+  # YouTube режется по видеосерверу googlevideo.com - отдельно от
+  # youtube.com, поэтому нужен и он, иначе превью есть, а видео нет.
+  - DOMAIN-SUFFIX,youtube.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,youtu.be,♻️ Автовыбор
+  - DOMAIN-SUFFIX,ytimg.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,googlevideo.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,ggpht.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,youtubei.googleapis.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,instagram.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,cdninstagram.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,facebook.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,fbcdn.net,♻️ Автовыбор
+  - DOMAIN-SUFFIX,x.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,twitter.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,twimg.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,discord.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,discord.gg,♻️ Автовыбор
+  - DOMAIN-SUFFIX,discordapp.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,discordapp.net,♻️ Автовыбор
+  - DOMAIN-SUFFIX,discord.media,♻️ Автовыбор
+  - DOMAIN-SUFFIX,whatsapp.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,whatsapp.net,♻️ Автовыбор
+  - DOMAIN-SUFFIX,viber.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,signal.org,♻️ Автовыбор
+  - DOMAIN-SUFFIX,linkedin.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,licdn.com,♻️ Автовыбор
+  - DOMAIN-SUFFIX,telegram.org,♻️ Автовыбор
+  - DOMAIN-SUFFIX,t.me,♻️ Автовыбор
+  - DOMAIN-SUFFIX,telegram.me,♻️ Автовыбор
+
+  # ---------------------------------------------------------------- 6. Остальные российские адреса
+  - GEOIP,RU,DIRECT,no-resolve
+
+  # ---------------------------------------------------------------- 7. Всё остальное
+  - MATCH,♻️ Автовыбор
+
+# ---------------------------------------------------------------- что ещё в файле
+
+# Сниффинг: приложения, которые ходят по IP, а не по домену, иначе
+# правила по доменам к ним не применяются.
+sniffer:
+  enable: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+  force-dns-mapping: true
+  parse-pure-ip: true
+
+# DNS. Ключевой момент: запросы DNS должны уходить ЧЕРЕЗ ТУННЕЛЬ.
+# Тогда (а) блокировка DoH на российском канале не мешает - пакеты
+# идут внутри туннеля, (б) заблокированные домены резолвятся зарубежным
+# DNS и не отдаются пустым ответом.
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://dns.google/dns-query
+  proxy-server-nameserver:
+    - https://1.1.1.1/dns-query
